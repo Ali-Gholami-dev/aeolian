@@ -1,0 +1,6 @@
+node_modules
+dist
+public/mediapipe
+*.log
+.env.local
+test-results

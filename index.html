@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Aeolian — a hand-tracked air harp</title>
+    <meta name="description" content="Stretch glowing strings between your fingers and pluck them. Real-time hand tracking and physical-modelling synthesis, entirely in your browser. Your camera never leaves your device." />
+    <meta name="theme-color" content="#070a16" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Aeolian — a hand-tracked air harp" />
+    <meta property="og:description" content="Pinch, stretch and pluck glowing strings with your bare hands. Computer vision + physical-modelling synthesis in the browser." />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Interactive air harp. Pinch with both hands to stretch a string, sweep a finger across it to pluck."></canvas>
+    <video id="cam" playsinline muted></video>
+
+    <header class="brand" aria-hidden="true">
+      <span class="logo">Aeolian</span>
+      <span class="tag">air harp</span>
+    </header>
+    <div id="status" class="chip" role="status" aria-live="polite" hidden></div>
+    <p id="hint" class="hint" role="status" aria-live="polite" hidden></p>
+
+    <aside id="hud" class="hud" hidden>
+      <label class="field">
+        <span>Scale</span>
+        <select id="scale"></select>
+      </label>
+      <label class="field">
+        <span>Volume</span>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+      </label>
+      <label class="field">
+        <span>Reverb</span>
+        <input id="reverb" type="range" min="0" max="0.8" step="0.01" value="0.32" />
+      </label>
+      <span class="sep"></span>
+      <button id="btn-hands" type="button" aria-pressed="true" title="Toggle hand skeleton (H)">Hands</button>
+      <button id="btn-clear" type="button" title="Remove all strings (C)">Clear</button>
+      <button id="btn-rec" type="button" title="Record a video clip with sound (R)"><span class="dot"></span><span id="rec-label">Rec</span></button>
+      <button id="btn-help" type="button" title="How to play (?)">?</button>
+    </aside>
+
+    <section id="start" class="overlay" aria-labelledby="start-title">
+      <div class="card">
+        <h1 id="start-title">Aeolian</h1>
+        <p class="lead">Stretch glowing strings between your hands and pluck them. The instrument is made of nothing but your fingers, a webcam and some math.</p>
+        <ol class="steps">
+          <li><b>Pinch</b> thumb and index on <em>both</em> hands, then pull apart. Longer string, lower note.</li>
+          <li><b>Release</b> to place the string. It rings, and stays.</li>
+          <li><b>Sweep</b> a finger across any string to pluck it.</li>
+        </ol>
+        <div class="actions">
+          <button id="go-camera" class="primary" type="button">Start with camera</button>
+          <button id="go-pointer" class="ghost" type="button">No camera? Use mouse / touch</button>
+        </div>
+        <p id="start-msg" class="msg" role="alert" hidden></p>
+        <p class="privacy"><span aria-hidden="true">🔒</span> Hand tracking runs locally in your browser. No video or audio is recorded, uploaded or stored.</p>
+        <p class="credit">Built by <a href="https://aliore.dev" target="_blank" rel="noopener">Aliore</a></p>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
