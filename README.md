@@ -25,16 +25,39 @@ Add `?debug` to the URL for an fps / inference-time readout.
   stable hand identity with a dropout grace window.
 * **Physical-modelling audio** — extended Karplus–Strong voices with a fractional-delay allpass, pluck-position
   comb filtering and velocity-dependent brightness, running in an `AudioWorklet` (24-voice polyphony, voice
-  stealing). Pitch accuracy is unit-tested: ≤ 8 cents from 131 Hz to 1 kHz.
+  stealing). Pitch accuracy is unit-tested: < 1 cent from 131 Hz to 1.76 kHz at 44.1 and 48 kHz
+  (see [Tuning accuracy](#tuning-accuracy)).
 * **Robust pluck detection** — segment-vs-segment crossing of the fingertip's motion path (catches fast sweeps that
   point-distance tests miss) plus a re-arm distance so tracker jitter cannot machine-gun a string.
 * **Privacy by construction** — the MediaPipe runtime, WASM and model are *self-hosted*; the app makes no third-party
   requests, which you can verify in the Network tab.
 * **Tiny** — 28 KB JS (11 KB gzip) + a 2 KB worklet; the only large asset is the cached hand model.
-* **Tested** — 29 unit tests plus a Playwright end-to-end run in real Chromium (real audio worklet, a video file as
+* **Tested** — 45 unit tests plus a Playwright end-to-end run in real Chromium (real audio worklet, a video file as
   fake webcam, synthetic two-hand pinch sequences through the real pipeline).
 
 Design rationale and trade-offs for every choice are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Tuning accuracy
+
+A plain integer delay line quantises the period to whole samples, which puts high notes audibly out of tune.
+Aeolian keeps the integer part in the delay line, accounts for the two-point averager's half-sample delay, and
+uses a first-order allpass for the fractional remainder. Measured at 48 kHz with a windowed-DFT peak search
+(the same estimator as `tests/karplus.test.ts`):
+
+| Note | Hz | Period (samples) | Integer-only delay (cents) | Aeolian (cents) |
+|---|---|---|---|---|
+| C3 | 130.8 | 366.94 | -0.3 | +0.00 |
+| C4 | 261.6 | 183.47 | +4.4 | -0.00 |
+| C5 | 523.3 | 91.73 | -5.0 | +0.00 |
+| G5 | 784.0 | 61.23 | +6.4 | -0.01 |
+| C6 (top note) | 1046.5 | 45.87 | -5.0 | +0.07 |
+| A6 (above range) | 1760.0 | 27.27 | +17.4 | -0.10 |
+
+The "integer-only" column is what rounding the period to the nearest sample would cost; it is computed, not a
+second implementation. The test suite asserts < 1 cent at both 44.1 and 48 kHz across 131 Hz–1.76 kHz, and
+includes a check that this tolerance is tight enough to fail an integer-only delay line. Above roughly 2 kHz the
+allpass's phase delay drifts from its design value and the error grows (0.7 cents at 2.1 kHz); that is outside
+the instrument's range (top note C6).
 
 ## Run it
 

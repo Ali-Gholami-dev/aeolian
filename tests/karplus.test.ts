@@ -3,43 +3,75 @@ import { KSBank, KSVoice } from '../src/audio/karplus';
 
 const SR = 48000;
 
-function render(freq: number, seconds: number, vel = 0.8) {
+function render(freq: number, seconds: number, vel = 0.8, sr = SR) {
   const v = new KSVoice();
-  v.trigger({ freq, velocity: vel, brightness: 0.6, position: 0.3, pan: 0 }, SR);
-  const n = Math.floor(SR * seconds);
+  v.trigger({ freq, velocity: vel, brightness: 0.6, position: 0.3, pan: 0 }, sr);
+  const n = Math.floor(sr * seconds);
   const L = new Float32Array(n);
   const R = new Float32Array(n);
   for (let i = 0; i < n; i += 128) v.process(L.subarray(i, i + 128), R.subarray(i, i + 128), Math.min(128, n - i));
   return { L, R, v };
 }
 
-/** Fundamental via normalized autocorrelation peak with parabolic interpolation. */
-function estimateFreq(x: Float32Array, expected: number): number {
-  const seg = x.subarray(Math.floor(SR * 0.05), Math.floor(SR * 0.45));
-  const lo = Math.floor(SR / (expected * 1.2));
-  const hi = Math.ceil(SR / (expected * 0.8));
-  let best = lo;
-  let bestV = -Infinity;
-  const ac = new Float64Array(hi + 2);
-  for (let lag = lo - 1; lag <= hi + 1; lag++) {
-    let s = 0;
-    for (let i = 0; i + lag < seg.length; i++) s += (seg[i] as number) * (seg[i + lag] as number);
-    ac[lag] = s;
+/** Magnitude² of the Hann-windowed DFT of x[a, b) at frequency f. */
+function dftPower(x: Float32Array, f: number, a: number, b: number, sr: number): number {
+  const w = (2 * Math.PI * f) / sr;
+  let re = 0;
+  let im = 0;
+  for (let i = a; i < b; i++) {
+    const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i - a)) / (b - a));
+    const v = h * (x[i] as number);
+    re += v * Math.cos(w * i);
+    im -= v * Math.sin(w * i);
   }
-  for (let lag = lo; lag <= hi; lag++) if ((ac[lag] as number) > bestV) ((bestV = ac[lag] as number), (best = lag));
-  const a = ac[best - 1] as number;
-  const b = ac[best] as number;
-  const c = ac[best + 1] as number;
-  const shift = (a - c) / (2 * (a - 2 * b + c));
-  return SR / (best + shift);
+  return re * re + im * im;
 }
 
+/**
+ * Fundamental frequency, sub-cent accurate: golden-section search for the peak of a windowed DFT
+ * within ±50 cents of `expected`. (Integer-lag autocorrelation is only good to a few cents, which is
+ * not enough to tell a correct fractional delay from a rounded one.)
+ */
+function estimateFreq(x: Float32Array, expected: number, sr = SR): number {
+  const a = Math.floor(sr * 0.03);
+  const b = Math.min(x.length, Math.floor(sr * 0.5));
+  let lo = expected * Math.pow(2, -50 / 1200);
+  let hi = expected * Math.pow(2, 50 / 1200);
+  const g = 0.6180339887498949;
+  for (let k = 0; k < 40; k++) {
+    const m1 = hi - g * (hi - lo);
+    const m2 = lo + g * (hi - lo);
+    if (dftPower(x, m1, a, b, sr) < dftPower(x, m2, a, b, sr)) lo = m1;
+    else hi = m2;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Playable range is C3–C6 (131–1047 Hz); the upper entries check headroom beyond it. */
+const TUNING_FREQS = [131, 196, 262, 330, 440, 659, 880, 1047, 1319, 1760];
+const TUNING_TOLERANCE_CENTS = 1;
+
 describe('Karplus–Strong voice', () => {
-  it.each([131, 262, 440, 880, 1047])('is in tune at %i Hz (within 8 cents)', (f) => {
-    const { L } = render(f, 0.6);
-    const est = estimateFreq(L, f);
-    const cents = 1200 * Math.log2(est / f);
-    expect(Math.abs(cents)).toBeLessThan(8);
+  describe.each([44100, 48000])('pitch accuracy at %i Hz sample rate', (sr) => {
+    it.each(TUNING_FREQS)(`is in tune at %i Hz (within ${TUNING_TOLERANCE_CENTS} cent)`, (f) => {
+      const { L } = render(f, 0.5, 0.8, sr);
+      const cents = 1200 * Math.log2(estimateFreq(L, f, sr) / f);
+      expect(Math.abs(cents)).toBeLessThan(TUNING_TOLERANCE_CENTS);
+    });
+  });
+
+  it('tolerance is tight enough to catch an integer-only delay line', () => {
+    // A plain delay line rounds the period to whole samples. Over the tested range that costs
+    // several cents, so a 1-cent tolerance fails if the fractional-delay allpass is removed or broken.
+    for (const sr of [44100, 48000]) {
+      const worst = Math.max(
+        ...TUNING_FREQS.map((f) => {
+          const period = sr / f;
+          return Math.abs(1200 * Math.log2(Math.round(period) / period));
+        }),
+      );
+      expect(worst).toBeGreaterThan(5 * TUNING_TOLERANCE_CENTS);
+    }
   });
 
   it('produces finite audio and decays', () => {
